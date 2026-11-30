@@ -1,0 +1,263 @@
+---
+title: "Gender problems of Admissions at UC Berkeley in 1973"
+author:
+  - "Yanjie Zheng"
+  - "Yuki"
+date: "2026-11-16"
+format:
+  pdf:
+    toc: true
+    number-sections: true
+bibliography: references.bib
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: visual
+---
+
+# Introduction
+
+## Context
+
+In 1973, UC Berkeley was sued that there is gender-based discrimination in admissions. The plaintiff announced that women face discrimination in admissions. The court provided the enrollment data to us and raise one question that whether the gender of the student who applied the university has a significant impact on their chances of admission
+
+The analysis applies only to this dataset.
+
+![Sather Gate, the historic south entrance to the UC Berkeley campus [@minesweeper2003].](sather-gate.jpg){#fig-sather-gate fig-pos="H" fig-alt="Photo of Sather Gate at UC Berkeley on a sunny day. A tall green metal arch with the words Sather Gate stands between white stone pillars, and many students are walking through it and across the plaza in front." width="70%"}
+
+@fig-sather-gate shows Sather Gate which is the famous entrance of the campus
+
+```{r}
+#| label: load-packages
+#load the packages used in this analysis
+library(ggplot2)    
+library(dplyr)      
+library(tidyr)      
+library(knitr)      
+library(kableExtra) 
+```
+
+```{r}
+#| label: load-data
+#read the admissions data from the csv file
+data <- read.csv("./berkeley_dataset.csv")
+```
+
+## The Data
+
+```{r}
+#| label: eda
+#look few rows of the data
+head(data)
+#get summary of each column
+summary(data)
+```
+
+Every row from the data represent a application. There is total 12763 rows and all of them comes from 1973. Each application contain three pieces of information
+
+1.Major; 2.Gender; 3.Admission
+
+The names of the majors are hidden, so we only know them by letter.
+
+# Overall Admission Rates
+
+## Admission Rates by Gender
+
+First we look at the overall admission rate for men and women.
+
+```{r}
+#| label: admission-rates-gender
+
+# count accepted and rejected applications for each gender
+table(data$Gender, data$Admission)
+
+# calculate the admission rate for each gender
+admission_rates_gender <- data %>%
+  group_by(Gender) %>%                         # make one group per gender
+  summarize(
+    Total = n(),                               # number of applications
+    Accepted = sum(Admission == "Accepted"),   # number accepted
+    `Admission Rate` = Accepted / Total        # share of applicants accepted
+  ) %>%
+  kable(digits = 3) %>%
+  kable_classic()                              # style the table
+
+# print the table
+admission_rates_gender
+
+# save the male and female admission rates so we can use them in the text
+male_rate <- mean(data$Admission[data$Gender == "M"] == "Accepted")
+female_rate <- mean(data$Admission[data$Gender == "F"] == "Accepted")
+```
+
+Overall, `r round(male_rate * 100, 1)`% of men were admitted but only `r round(female_rate * 100, 1)`% of women were. That is a gap of `r round((male_rate - female_rate) * 100, 1)` percentage points. Also, men sent in almost twice as many applications as women. If we stopped here, it would look like the plaintiff is right and women are at a disadvantage. But admissions decisions are made by each major, so we need to look at the majors too.
+
+## Admission Rates by Major
+
+```{r}
+#| label: admission-rates-major
+
+# calculate the admission rate for each major
+admission_rate_major <- data %>%
+  select(Major, Admission) %>%                 # keep only the columns we need
+  group_by(Major) %>%                          # make one group per major
+  summarize(
+    Total = n(),                               # number of applications
+    Accepted = sum(Admission == "Accepted"),   # number accepted
+    Admission_Rate = Accepted / Total          # share of applicants accepted
+  ) %>%
+  kable(digits = 3) %>%
+  kable_classic()                              # style the table
+
+# print the table
+admission_rate_major
+```
+
+The majors are very different in how hard they are to get into. Major A admits about 73% of applicants and Major B about 63%, while Major F admits less than 7%. Majors C, D, and E are in between, around 25% to 35%. The "Other" group has the most applications by far (about 62% of all of them) and admits about 40%.
+
+# Comparing Men and Women Within Each Major
+
+## Applications by Gender and Major
+
+Next we check which majors men and women applied to.
+
+```{r}
+#| label: applications-gender-major
+
+# count the number of applications for each major and gender
+applications_gender_major <- data %>%
+  select(Major, Gender) %>%                    # keep only the columns we need
+  group_by(Major, Gender) %>%                  # one group per major + gender
+  summarize(
+    Total = n()                                # number of applications
+  )
+```
+
+```{r}
+#| label: fig-applications
+#| fig-cap: "Total Applications by Major and Gender"
+#| fig-alt: "Side-by-side bar chart of the number of applications from men and women in each major. Men sent far more applications than women to Majors A and B. Women sent more than men to Majors C and E, and about the same number as men to D and F. The Other group has the most applications for both genders, with about twice as many from men."
+#| fig-width: 7
+#| fig-height: 4
+#| fig-pos: "H"
+
+# bar chart of applications, with men and women side by side
+ggplot(applications_gender_major, aes(x = Major, y = Total, fill = Gender)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Total Applications by Major and Gender",
+       x = "Major",
+       y = "Applications") +
+  theme_minimal()
+```
+
+@fig-applications shows that men and women applied to very different majors. Most applicants to Majors A and B (the two easiest majors to get into) were men: 1,138 men applied to Major A compared to only 108 women, and 560 men applied to Major B compared to only 25 women. Women applied more often to Majors C and E, and applied in close to equal numbers as men to D and F. These are the majors with low admission rates. So a lot of women were applying to the hardest majors to get into.
+
+## Admission Rates by Gender and Major
+
+Now we compare men and women *inside* each major.
+
+```{r}
+#| label: admission-rates-gender-major
+
+# calculate the admission rate for each major and gender
+admission_rates_gender_major <- data %>%
+  group_by(Major, Gender) %>%                  # one group per major + gender
+  summarize(
+    Total = n(),                               # number of applications
+    Accepted = sum(Admission == "Accepted"),   # number accepted
+    Admission_Rate = Accepted / Total          # share of applicants accepted
+  )
+
+# look at the first few rows of the result
+head(admission_rates_gender_major)
+```
+
+```{r}
+#| label: fig-rates-gender-major
+#| fig-cap: "Admission Rates by Major and Gender"
+#| fig-alt: "Side-by-side bar chart of admission rates for men and women in each major. Majors A and B have the highest rates, around 60 to 80 percent, and Major F has the lowest, under 10 percent. Inside each major the bars for men and women are close in height, and women are higher in Majors A, B, D, and F."
+#| fig-width: 7
+#| fig-height: 4
+#| fig-pos: "H"
+
+# bar chart of admission rates, with men and women side by side
+ggplot(admission_rates_gender_major, aes(x = Major, y = Admission_Rate, fill = Gender)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Admission Rates by Major and Gender",
+       x = "Major",
+       y = "Admission Rate") +
+  theme_minimal()
+```
+
+In @fig-rates-gender-major, the admission rates for men and women inside each major are pretty close. The big 10-point gap from the overall numbers does not show up in any single major. In Major A, women actually had a higher rate (about 82%) than men (about 73%).
+
+## Difference in Admission Rates by Major
+
+To make the comparison easier to see, we subtract the female admission rate from the male admission rate in each major. A positive number means men were admitted at a higher rate, and a negative number means women were. The code for this step is shown below.
+
+```{r}
+#| label: admission-rate-difference
+#| echo: true
+
+# put the male and female admission rates in their own columns,
+# then subtract to get the difference for each major
+admission_rate_diff <- admission_rates_gender_major %>%
+  select(Major, Gender, Admission_Rate) %>%     # keep only the columns we need
+  pivot_wider(names_from = Gender,              # make an F column and an M column
+              values_from = Admission_Rate) %>%
+  mutate(Difference = M - F)                    # positive = men admitted more
+
+# show the differences in a table
+admission_rate_diff %>%
+  kable(digits = 3) %>%
+  kable_classic()
+```
+
+```{r}
+#| label: fig-rate-difference
+#| fig-cap: "Difference Between Male and Female Admission Rates by Major"
+#| fig-alt: "Bar chart of the male admission rate minus the female admission rate for each major, with a dotted line at zero. Bars below zero, meaning women were admitted at a higher rate, appear for Majors A, B, D, and F. Bars above zero, meaning men were higher, appear for Majors C, E, and Other. Major A has the largest difference, about 10 points in favor of women, and all other differences are 5 points or less."
+#| fig-width: 7
+#| fig-height: 4
+#| fig-pos: "H"
+
+# bar chart of the differences, colored by which gender was higher
+ggplot(admission_rate_diff, aes(x = Major, y = Difference, fill = Difference > 0)) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = c("dark green", "skyblue"),
+                    labels = c("Female Higher", "Male Higher")) +
+  labs(title = "Difference Between Male and Female Admission Rates by Major",
+       x = "Major",
+       y = "Difference (Male - Female)") +
+  # dotted line at 0 = no difference between men and women
+  geom_hline(yintercept = 0, linetype = "dotted", color = "black", linewidth = 1) +
+  theme_minimal() +
+  theme(legend.title = element_blank())         # hide the legend title
+```
+
+@fig-rate-difference shows that women had a higher admission rate in four of the six named majors (A, B, D, and F). Men had a higher rate in Majors C and E and in the "Other" group. Except for Major A, where women were ahead by about 10 points, all of the differences are small, about 5 percentage points or less. The differences also go in both directions, so they do not show one gender being favored across the board.
+
+# Conclusion
+
+At first, the data seems to support the plaintiff: overall, men were admitted at about 44% and women at about 35%. But when we look at each major separately, that gap mostly goes away. Women were admitted at a higher rate than men in four of the six named majors, and the differences in the other majors are small.
+
+The overall gap comes from **where** people applied, not from how each major treated men and women. Women applied more often to majors that were hard to get into for everyone (like C, E, and F), while men applied more often to majors that admitted most applicants (A and B). When the two groups are combined, this makes women's overall rate look lower. This is an example of **Simpson's Paradox**: a pattern in the combined data reverses or disappears when the data is split into groups. You can read more about Simpson's Paradox and this Berkeley case on [Wikipedia](https://en.wikipedia.org/wiki/Simpson%27s_paradox).
+
+So, to answer the court's question: based on this data, a student's gender does **not** seem to play a significant role in their chance of admission once we account for the major they applied to. The major a student chooses matters much more. The one place to be a little careful is the "Other" group. It is the largest group, men were admitted there about 3 points more often, and we don't know which programs are inside it. Still, the overall evidence does not show that Berkeley's admissions decisions discriminated against women.
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+# Code Appendix {.unnumbered}
+
+The full code used in this report is shown below.
+
+```{r}
+#| label: code-appendix
+#| ref.label: !expr knitr::all_labels()
+#| echo: true
+#| eval: false
+```
